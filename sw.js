@@ -1,4 +1,4 @@
-const CACHE = 'totyagram-v2';
+const CACHE = 'totyagram-v1';
 const ASSETS = [
   './totyagram.html',
   './manifest.json',
