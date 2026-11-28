@@ -1,0 +1,423 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Тотяграм</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#232e3c">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Тотяграм">
+<style>
+  *{box-sizing:border-box}
+  body{margin:0;font-family:system-ui,sans-serif;background:#17212b;color:#fff;height:100vh;overflow:hidden}
+  #setup{max-width:360px;margin:60px auto;padding:24px;background:#232e3c;border-radius:12px}
+  #setup h1{margin:0 0 16px;text-align:center}
+  #setup button,#setup input{width:100%;padding:12px;border-radius:8px;border:none;font-size:15px;margin-bottom:10px;display:block}
+  #setup input{background:#17212b;color:#fff}
+  #setup button{background:#5288c1;color:#fff;cursor:pointer}
+  #setup button.alt{background:#2b5278}
+  #setup .hint{font-size:13px;opacity:.7;text-align:center;line-height:1.4}
+  #chat{display:none;flex-direction:column;height:100vh;position:relative}
+  #header{padding:10px 12px;background:#232e3c;font-weight:bold;display:flex;justify-content:space-between;align-items:center;font-size:14px;gap:8px}
+  #status{font-size:12px;opacity:.7;font-weight:normal;text-align:right}
+  #log{flex:1;overflow-y:auto;padding:12px;display:flex;flex-direction:column;gap:8px}
+  .msg{max-width:78%;padding:8px 34px 8px 12px;border-radius:12px;background:#232e3c;word-wrap:break-word;position:relative}
+  .msg.mine{align-self:flex-end;background:#2b5278}
+  .msg .from{font-size:12px;opacity:.7;margin-bottom:2px}
+  .msg .reply-quote{border-left:3px solid #5288c1;padding:4px 8px;margin-bottom:6px;background:rgba(0,0,0,.25);border-radius:4px;font-size:12px;opacity:.9;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .msg img,.msg video{max-width:100%;border-radius:8px;display:block}
+  .msg video.circle{width:200px;height:200px;border-radius:50%;object-fit:cover}
+  .msg audio{width:220px}
+  .reply-btn{position:absolute;top:6px;right:6px;background:rgba(0,0,0,.3);border:none;color:#5288c1;cursor:pointer;font-size:14px;border-radius:50%;width:22px;height:22px;display:flex;align-items:center;justify-content:center;opacity:0;transition:opacity .15s}
+  .msg:hover .reply-btn{opacity:1}
+  @media(hover:none){.reply-btn{opacity:.85}}
+  .system{align-self:center;font-size:12px;opacity:.6}
+  #replyBar{display:none;padding:8px 12px;background:#1e2a36;border-top:1px solid #2b5278;font-size:13px;align-items:center;justify-content:space-between;gap:8px}
+  #replyBar.active{display:flex}
+  #replyBar .txt{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;border-left:3px solid #5288c1;padding-left:8px;opacity:.9}
+  #replyBar .close{background:none;border:none;color:#5288c1;cursor:pointer;font-size:18px;padding:0 6px}
+  #bar{display:flex;gap:6px;padding:10px;background:#232e3c;align-items:center}
+  #bar input[type=text]{flex:1;padding:10px;border-radius:8px;border:none;background:#17212b;color:#fff;font-size:15px;min-width:0}
+  #bar button{padding:8px 10px;border-radius:8px;border:none;background:#2b5278;color:#fff;cursor:pointer;font-size:18px;flex-shrink:0}
+  #bar button:active{background:#5288c1}
+  #rec{display:none;padding:4px 10px;background:#c0392b;border-radius:12px;font-size:12px;position:absolute;top:10px;left:50%;transform:translateX(-50%);z-index:10}
+  .clear-hist{padding:6px 10px;background:#c0392b;border:none;color:#fff;border-radius:6px;cursor:pointer;font-size:11px;flex-shrink:0}
+</style>
+</head>
+<body>
+
+<div id="setup">
+  <h1>Тотяграм</h1>
+  <input id="name" placeholder="Ваше имя" maxlength="20">
+  <button onclick="createRoom()">Создать комнату</button>
+  <div style="margin:16px 0;text-align:center;opacity:.5">— или —</div>
+  <input id="code" placeholder="Код комнаты (например TOTYA-ABC123)">
+  <button class="alt" onclick="joinRoom()">Войти в комнату</button>
+  <div class="hint" style="margin-top:16px">
+    Один создаёт комнату и присылает код.<br>
+    История сообщений хранится у каждого в браузере.
+  </div>
+</div>
+
+<div id="chat">
+  <div id="header">
+    <span>Тотяграм · <span id="roomLabel"></span></span>
+    <span id="status">соединение…</span>
+  </div>
+  <div id="rec">● Запись… нажмите ещё раз</div>
+  <div id="log"></div>
+  <div id="replyBar">
+    <div class="txt"></div>
+    <button class="close" onclick="clearReply()">✕</button>
+  </div>
+  <div id="bar">
+    <button id="photoBtn" title="Фото">📷</button>
+    <button id="voiceBtn" title="Голосовое">🎤</button>
+    <button id="circleBtn" title="Кружочек">⭕</button>
+    <input type="text" id="text" placeholder="Сообщение…" autocomplete="off">
+    <button id="sendBtn" title="Отправить">➤</button>
+  </div>
+</div>
+<input type="file" id="fileInput" accept="image/*" style="display:none">
+
+<script src="https://unpkg.com/peerjs@1.5.2/dist/peerjs.min.js"></script>
+<script>
+/* ---------- глобальные ---------- */
+let peer = null, myName = '', currentRoom = '', isHost = false;
+const conns = new Map();
+const seenIds = new Set();
+let replyTarget = null;
+const $ = id => document.getElementById(id);
+
+/* ---------- IndexedDB ---------- */
+let dbPromise = null;
+function getDB() {
+  if(dbPromise) return dbPromise;
+  dbPromise = new Promise((res, rej) => {
+    const req = indexedDB.open('totyagram_v1', 1);
+    req.onupgradeneeded = () => {
+      const db = req.result;
+      if(!db.objectStoreNames.contains('messages')) {
+        const store = db.createObjectStore('messages', { keyPath: 'id' });
+        store.createIndex('room', 'room', { unique: false });
+      }
+    };
+    req.onsuccess = () => res(req.result);
+    req.onerror = () => rej(req.error);
+  });
+  return dbPromise;
+}
+async function dbSave(msg, room) {
+  try {
+    const db = await getDB();
+    return new Promise((res, rej) => {
+      const tx = db.transaction('messages', 'readwrite');
+      tx.objectStore('messages').put({ ...msg, room });
+      tx.oncomplete = res;
+      tx.onerror = () => rej(tx.error);
+    });
+  } catch(e) { console.warn('save error', e); }
+}
+async function dbLoad(room, limit = 300) {
+  try {
+    const db = await getDB();
+    return new Promise((res, rej) => {
+      const tx = db.transaction('messages', 'readonly');
+      const idx = tx.objectStore('messages').index('room');
+      const req = idx.getAll(IDBKeyRange.only(room));
+      req.onsuccess = () => {
+        const arr = req.result.sort((a,b) => a.time - b.time);
+        res(arr.slice(-limit));
+      };
+      req.onerror = () => rej(req.error);
+    });
+  } catch(e) { return []; }
+}
+async function dbClearRoom(room) {
+  try {
+    const db = await getDB();
+    const tx = db.transaction('messages', 'readwrite');
+    const store = tx.objectStore('messages');
+    const idx = store.index('room');
+    idx.openCursor(IDBKeyRange.only(room)).onsuccess = (e) => {
+      const cur = e.target.result;
+      if(cur) { store.delete(cur.primaryKey); cur.continue(); }
+    };
+    return new Promise(res => tx.oncomplete = res);
+  } catch(e) {}
+}
+
+/* ---------- утилиты ---------- */
+function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2,8); }
+function fmtTime(ts) {
+  const d = new Date(ts);
+  return d.getHours().toString().padStart(2,'0') + ':' + d.getMinutes().toString().padStart(2,'0');
+}
+function quotePreview(m) {
+  const p = m.type === 'text' ? (m.data.length > 40 ? m.data.slice(0,40)+'…' : m.data) :
+            m.type === 'photo' ? '📷 Фото' :
+            m.type === 'voice' ? '🎤 Голосовое' :
+            m.type === 'circle' ? '⭕ Кружочек' : '';
+  return m.from + ': ' + p;
+}
+
+/* ---------- соединение ---------- */
+const peerOpts = {
+  config: { iceServers: [
+    { urls: 'stun:stun.l.google.com:19302' },
+    { urls: 'stun:stun1.l.google.com:19302' },
+    { urls: 'turn:openrelay.metered.ca:80', username: 'openrelayproject', credential: 'openrelayproject' }
+  ]}
+};
+
+function showChat(){ $('setup').style.display='none'; $('chat').style.display='flex'; }
+function updateStatus(){
+  $('status').textContent = conns.size === 0 ? 'ожидание…' : 'участников: ' + (conns.size + 1);
+}
+function systemMsg(t){
+  const d = document.createElement('div'); d.className='system'; d.textContent=t;
+  $('log').appendChild(d); $('log').scrollTop = $('log').scrollHeight;
+}
+
+async function initRoom(roomCode, hostFlag) {
+  currentRoom = roomCode;
+  isHost = hostFlag;
+  showChat();
+  $('roomLabel').textContent = roomCode;
+
+  const localMsgs = await dbLoad(currentRoom);
+  localMsgs.forEach(m => { if(!seenIds.has(m.id)){ seenIds.add(m.id); renderMessage(m); }});
+  if(localMsgs.length > 0) systemMsg('Загружено ' + localMsgs.length + ' сообщений из истории');
+
+  if(!$('clearBtn')) {
+    const btn = document.createElement('button');
+    btn.id = 'clearBtn'; btn.className='clear-hist'; btn.textContent='Очистить';
+    btn.onclick = async () => {
+      if(!confirm('Удалить историю этой комнаты на этом устройстве?')) return;
+      await dbClearRoom(currentRoom);
+      $('log').innerHTML = ''; seenIds.clear();
+      systemMsg('История очищена');
+    };
+    $('header').appendChild(btn);
+  }
+}
+
+function createRoom(){
+  myName = $('name').value.trim();
+  if(!myName) return alert('Введите имя');
+  const code = 'TOTYA-' + Math.random().toString(36).slice(2,8).toUpperCase();
+  localStorage.setItem('totyagram_name', myName);
+  localStorage.setItem('totyagram_last_room', code);
+  initRoom(code, true).then(() => {
+    peer = new Peer(code, peerOpts);
+    peer.on('open', () => { $('status').textContent = 'Код: ' + code; systemMsg('Комната создана. Отправьте код друзьям'); });
+    peer.on('connection', c => setupConn(c));
+    peer.on('error', err => {
+      if(err.type === 'unavailable-id') alert('Код занят, обновите страницу');
+      else alert('Ошибка: ' + err.type);
+    });
+  });
+}
+
+function joinRoom(){
+  myName = $('name').value.trim();
+  const code = $('code').value.trim().toUpperCase();
+  if(!myName) return alert('Введите имя');
+  if(!code) return alert('Введите код');
+  localStorage.setItem('totyagram_name', myName);
+  localStorage.setItem('totyagram_last_room', code);
+  initRoom(code, false).then(() => {
+    $('status').textContent = 'подключение к ' + code + '…';
+    peer = new Peer(peerOpts);
+    peer.on('open', () => {
+      const c = peer.connect(code, { reliable: true });
+      setupConn(c);
+    });
+    peer.on('error', err => alert('Не удалось подключиться: ' + err.type));
+  });
+}
+
+function setupConn(c){
+  c.on('open', () => {
+    conns.set(c.peer, c);
+    updateStatus();
+    c.send({ kind: 'hello', name: myName });
+  });
+  c.on('data', d => handleData(d, c));
+  c.on('close', () => { conns.delete(c.peer); updateStatus(); });
+  c.on('error', () => conns.delete(c.peer));
+}
+
+async function handleData(d, from){
+  if(!d || typeof d !== 'object') return;
+
+  if(d.kind === 'hello'){
+    systemMsg(d.name + ' присоединился');
+    if(isHost) {
+      const msgs = await dbLoad(currentRoom, 100);
+      if(msgs.length > 0) {
+        const clean = msgs.map(({room, ...rest}) => rest);
+        if(from.open) from.send({ kind: 'history', messages: clean });
+      }
+    }
+    return;
+  }
+
+  if(d.kind === 'msg'){
+    if(seenIds.has(d.payload.id)) return;
+    seenIds.add(d.payload.id);
+    renderMessage(d.payload);
+    dbSave(d.payload, currentRoom);
+    if(isHost) conns.forEach((c, id) => { if(id !== from.peer && c.open) c.send(d); });
+    return;
+  }
+
+  if(d.kind === 'history'){
+    for(const m of d.messages){
+      if(seenIds.has(m.id)) continue;
+      seenIds.add(m.id);
+      renderMessage(m);
+      dbSave(m, currentRoom);
+    }
+    return;
+  }
+}
+
+function send(type, data){
+  const msg = {
+    id: uid(),
+    from: myName,
+    type, data,
+    time: Date.now(),
+    replyTo: replyTarget ? { id: replyTarget.id, preview: replyTarget.preview } : null
+  };
+  replyTarget = null; updateReplyBar();
+  seenIds.add(msg.id);
+  renderMessage(msg);
+  dbSave(msg, currentRoom);
+  conns.forEach(c => { if(c.open) c.send({ kind: 'msg', payload: msg }); });
+}
+
+function renderMessage(m){
+  const div = document.createElement('div');
+  div.className = 'msg' + (m.from === myName ? ' mine' : '');
+  div.dataset.id = m.id;
+
+  const from = document.createElement('div');
+  from.className = 'from';
+  from.textContent = m.from + ' · ' + fmtTime(m.time);
+  div.appendChild(from);
+
+  if(m.replyTo){
+    const q = document.createElement('div');
+    q.className = 'reply-quote';
+    q.textContent = '↩ ' + m.replyTo.preview;
+    div.appendChild(q);
+  }
+
+  if(m.type === 'text'){
+    const p = document.createElement('div'); p.textContent = m.data; div.appendChild(p);
+  } else if(m.type === 'photo' && m.data.startsWith('data:image/')){
+    const i = document.createElement('img'); i.src = m.data; div.appendChild(i);
+  } else if(m.type === 'voice' && m.data.startsWith('data:audio/')){
+    const a = document.createElement('audio'); a.controls = true; a.src = m.data; div.appendChild(a);
+  } else if(m.type === 'circle' && m.data.startsWith('data:video/')){
+    const v = document.createElement('video'); v.className='circle'; v.controls=true; v.src=m.data; div.appendChild(v);
+  }
+
+  const rb = document.createElement('button');
+  rb.className = 'reply-btn'; rb.textContent = '↩'; rb.title = 'Ответить';
+  rb.onclick = e => { e.stopPropagation(); setReplyTo(m); };
+  div.appendChild(rb);
+
+  $('log').appendChild(div);
+  $('log').scrollTop = $('log').scrollHeight;
+}
+
+function setReplyTo(m){
+  replyTarget = { id: m.id, preview: quotePreview(m) };
+  updateReplyBar();
+  $('text').focus();
+}
+function clearReply(){ replyTarget = null; updateReplyBar(); }
+function updateReplyBar(){
+  const bar = $('replyBar');
+  if(replyTarget){
+    bar.classList.add('active');
+    bar.querySelector('.txt').textContent = 'Ответ на ' + replyTarget.preview;
+  } else bar.classList.remove('active');
+}
+
+/* ---------- UI ---------- */
+$('name').value = localStorage.getItem('totyagram_name') || '';
+$('code').value = localStorage.getItem('totyagram_last_room') || '';
+
+$('sendBtn').onclick = () => {
+  const t = $('text').value.trim(); if(!t) return;
+  send('text', t); $('text').value = '';
+};
+$('text').addEventListener('keydown', e => { if(e.key === 'Enter') $('sendBtn').click(); });
+
+$('photoBtn').onclick = () => $('fileInput').click();
+$('fileInput').onchange = e => {
+  const f = e.target.files[0]; if(!f) return;
+  if(f.size > 3*1024*1024) return alert('Максимум 3 МБ');
+  const r = new FileReader();
+  r.onload = () => send('photo', r.result);
+  r.readAsDataURL(f);
+  e.target.value = '';
+};
+
+let audioRec = null, audioChunks = [];
+$('voiceBtn').onclick = async () => {
+  if(audioRec && audioRec.state === 'recording') return audioRec.stop();
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    audioChunks = [];
+    audioRec = new MediaRecorder(stream);
+    audioRec.ondataavailable = e => audioChunks.push(e.data);
+    audioRec.onstop = () => {
+      stream.getTracks().forEach(t => t.stop());
+      const blob = new Blob(audioChunks, { type: 'audio/webm' });
+      const r = new FileReader();
+      r.onload = () => send('voice', r.result);
+      r.readAsDataURL(blob);
+      $('rec').style.display = 'none';
+    };
+    audioRec.start();
+    $('rec').style.display = 'block';
+  } catch { alert('Нет доступа к микрофону. Нужен HTTPS или localhost.'); }
+};
+
+let videoRec = null, videoChunks = [];
+$('circleBtn').onclick = async () => {
+  if(videoRec && videoRec.state === 'recording') return videoRec.stop();
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: 'user', width: 480, height: 480 }, audio: true
+    });
+    videoChunks = [];
+    videoRec = new MediaRecorder(stream, { mimeType: 'video/webm' });
+    videoRec.ondataavailable = e => videoChunks.push(e.data);
+    videoRec.onstop = () => {
+      stream.getTracks().forEach(t => t.stop());
+      const blob = new Blob(videoChunks, { type: 'video/webm' });
+      if(blob.size > 15*1024*1024) return alert('Кружочек слишком большой');
+      const r = new FileReader();
+      r.onload = () => send('circle', r.result);
+      r.readAsDataURL(blob);
+      $('rec').style.display = 'none';
+    };
+    videoRec.start();
+    $('rec').style.display = 'block';
+    setTimeout(() => { if(videoRec.state === 'recording') videoRec.stop(); }, 15000);
+  } catch { alert('Нет доступа к камере. Нужен HTTPS или localhost.'); }
+};
+
+/* ---------- PWA: регистрация service worker ---------- */
+if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(()=>{});
+</script>
+</body>
+</html>
