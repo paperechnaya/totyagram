@@ -9,9 +9,9 @@
   "lang": "ru",
   "icons": [
     {
-      "src": "icon.png.jpg",
+      "src": "icon.png",
       "sizes": "736x733",
-      "type": "image/png.jpg",
+      "type": "image/png",
       "purpose": "any"
     }
   ]
