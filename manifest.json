@@ -2,13 +2,20 @@
   "name": "Тотяграм",
   "short_name": "Тотяграм",
   "start_url": "./totyagram.html",
+  "scope": "./",
   "display": "standalone",
   "background_color": "#17212b",
   "theme_color": "#232e3c",
   "icons": [
     {
       "src": "icon.png.jpg",
-      "sizes": "733x733",
+      "sizes": "192x192",
+      "type": "image/jpeg",
+      "purpose": "any"
+    },
+    {
+      "src": "icon.png.jpg",
+      "sizes": "512x512",
       "type": "image/jpeg",
       "purpose": "any"
     }
