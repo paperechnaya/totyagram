@@ -228,6 +228,45 @@ function joinRoom(){
   if(!code) return alert('Введите код');
   localStorage.setItem('totyagram_name', myName);
   localStorage.setItem('totyagram_last_room', code);
+  
+  initRoom(code, false).then(() => {
+    $('status').textContent = 'подключение к ' + code + '…';
+    peer = new Peer(peerOpts);
+    
+    // Таймер: если через 10 секунд не подключились — покажем ошибку
+    const timeout = setTimeout(() => {
+        alert('Не удалось подключиться за 10 секунд. Проверьте: 1) Создатель комнаты в сети? 2) Нет ли опечатки в коде? 3) Попробуйте оба подключиться к Wi-Fi.');
+        $('status').textContent = 'ошибка подключения';
+    }, 10000);
+
+    peer.on('open', () => {
+      const c = peer.connect(code, { reliable: true });
+      
+      // Если соединение установилось — убираем таймер
+      c.on('open', () => {
+          clearTimeout(timeout);
+          $('status').textContent = 'подключено!';
+      });
+      
+      setupConn(c);
+    });
+    
+    peer.on('error', err => {
+      clearTimeout(timeout);
+      if(err.type === 'peer-unavailable') {
+          alert('Комната с таким кодом не найдена. Убедитесь, что создатель комнаты не закрыл приложение и код введен верно.');
+      } else {
+          alert('Ошибка сети: ' + err.type + '. Попробуйте сменить Wi-Fi на мобильный интернет или наоборот.');
+      }
+    });
+  });
+}
+  myName = $('name').value.trim();
+  const code = $('code').value.trim().toUpperCase();
+  if(!myName) return alert('Введите имя');
+  if(!code) return alert('Введите код');
+  localStorage.setItem('totyagram_name', myName);
+  localStorage.setItem('totyagram_last_room', code);
   initRoom(code, false).then(() => {
     $('status').textContent = 'подключение к ' + code + '…';
     peer = new Peer(peerOpts);
